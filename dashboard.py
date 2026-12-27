@@ -6,6 +6,7 @@ import streamlit as st
 
 from db import connect, latest_scan, table
 from graph import find_paths
+from real_fix import ALLOWED
 
 st.set_page_config(page_title="Attack Path Analyzer", layout="wide")
 
@@ -100,16 +101,24 @@ else:
     row = findings.set_index("id").loc[fid]
     st.markdown(f"**Problem:** {row['title']}  \n**Fix:** {row['fix']}  \n"
                 f"**Open paths:** {len(paths)} → {left_after[fid]} expected")
-    st.warning("Approving stops this service on the real container.")
-    with st.container(horizontal=True):
-        approve = st.button("Approve and fix", type="primary")
-        reject = st.button("Reject")
+    host, port = fid.split(":")
+    approve = reject = False
+    if (host, int(port)) in ALLOWED:
+        st.warning("Approving stops this service on the real container.")
+        with st.container(horizontal=True):
+            approve = st.button("Approve and fix", type="primary")
+            reject = st.button("Reject")
+    else:
+        st.info("No automatic fix for this service. Block it by hand on the machine, "
+                "then press Scan now to check the result.")
     if approve:
         with st.spinner("Applying the fix and scanning again..."):
             ok, output = run("real_fix.py", fid, answer="yes\n")
             ok = ok and "Result: verified" in output
-            scan_ok, scan_output = rescan()
-        finish(ok and scan_ok, f"{output}\n{scan_output}")
+            if ok:
+                ok, scan_output = rescan()
+                output += "\n" + scan_output
+        finish(ok, output)
     if reject:
         finish(*run("real_fix.py", fid, answer="no\n"))
 
