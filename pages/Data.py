@@ -10,6 +10,7 @@ QUERIES = {
     "Machines": "SELECT * FROM assets WHERE scan_id = %s ORDER BY ip",
     "Connections": "SELECT * FROM reach WHERE scan_id = %s",
     "Fixes": "SELECT * FROM fixes WHERE scan_id = %s ORDER BY id",
+    "Scenarios": "SELECT * FROM scenarios WHERE scan_id = %s ORDER BY id",
 }
 
 st.set_page_config(page_title="Data", layout="wide")

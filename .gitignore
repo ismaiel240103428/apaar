@@ -7,3 +7,4 @@ meta*.txt
 report.html
 *.tar.gz
 .env
+backups/

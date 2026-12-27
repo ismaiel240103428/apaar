@@ -4,6 +4,7 @@ from html import escape
 
 from db import connect, latest_scan
 from graph import find_paths
+from health import service_health
 
 GUIDE = "https://docs.rapid7.com/metasploit/metasploitable-2-exploitability-guide/"
 ASSETS = {"10.10.10.10", "10.10.10.20", "10.10.20.20",
@@ -83,6 +84,7 @@ def build(con, before_id, after_id):
                            finding, result FROM fixes
                            WHERE scan_id BETWEEN %s AND %s ORDER BY id""",
                         (before_id, after_id)).fetchall()
+    health = service_health(con, before_id, after_id)
     top = lambda d: d["paths"][0][0] if d["paths"] else 0
     paths = lambda d: [(s, " -> ".join(p)) for s, p in d["paths"]]
     finding_head = ["Finding", "Problem", "Severity", "Exploitability",
@@ -105,6 +107,8 @@ After: scan {after["scan"]}, {after["time"]:%Y-%m-%d %H:%M}.</p>
     ("Risk reduction", "", risk_reduction(before, after)),
     ("Open rated findings", len(before["findings"]), len(after["findings"]))])}
 <h2>Fixes</h2>{table(["Time", "Scan", "Finding", "Result"], fixes)}
+<h2>Service health after the fix</h2>
+{table(["State", "Count", "Services"], [(k, len(v), ", ".join(v) or "none") for k, v in health.items()])}
 <h2>Accuracy of the first scan</h2>
 {table(["What", "Precision", "Recall", "Missed", "Not in the key"], evaluate(before))}
 <p>Metasploitable answer key: <a href="{GUIDE}">Rapid7 guide</a>. Its four

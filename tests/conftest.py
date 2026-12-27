@@ -10,7 +10,7 @@ from db import connect  # noqa: E402
 @pytest.fixture
 def con():
     """The separate test database. Every test is rolled back."""
-    con = connect(test=True)
+    con = connect("test")
     yield con
     con.rollback()
     con.close()

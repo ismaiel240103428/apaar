@@ -2,6 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from db import connect, table
+from health import service_health
 from report import build, default_scans, evaluate, read, risk_reduction
 
 st.set_page_config(page_title="Report", layout="wide")
@@ -23,6 +24,7 @@ with connect() as con:
         st.info("Choose an 'after' scan that is newer than the 'before' scan.")
         st.stop()
     before, after = read(con, before_id), read(con, after_id)
+    health = service_health(con, before_id, after_id)
     html = build(con, before_id, after_id)
 
 with st.container(horizontal=True):
@@ -30,6 +32,13 @@ with st.container(horizontal=True):
     st.metric("Paths after", len(after["paths"]), border=True)
     st.metric("Path risk reduction", risk_reduction(before, after), border=True)
     st.metric("Findings still open", len(after["findings"]), border=True)
+
+st.subheader("Service health")
+if health["lost"]:
+    st.error("Lost without a recorded fix: " + ", ".join(health["lost"]))
+else:
+    st.success(f"{len(health['still working'])} services still working. "
+               f"Closed by a fix: {', '.join(health['closed by a fix']) or 'none'}.")
 
 st.subheader("Accuracy of the 'before' scan")
 st.dataframe(pd.DataFrame(evaluate(before), columns=[

@@ -25,11 +25,15 @@ The other 15 findings are still open. They are listed as residual risks.
 2. `graph.py` builds the attack graph and ranks the paths.
 3. `real_fix.py` applies an approved fix and checks the port again.
 4. `report.py` measures accuracy and compares two saved scans.
-5. `app.py` is the Streamlit dashboard for all of this.
+5. `scenario.py` replays a path on a saved scan. Every event is marked as observed
+   or simulated.
+6. `health.py` shows which services a fix closed, kept or broke.
+7. `app.py` is the Streamlit dashboard for all of this.
 
 `db.py` stores everything in PostgreSQL. Every scan is kept, so nothing is
 overwritten. Results go to `attack_path_db`, and tests use the separate
-`attack_path_test_db`.
+`attack_path_test_db`. `backup.py` saves a copy and proves it by restoring it into
+`attack_path_restore_db`.
 
 **Step likelihood** = severity / 10 x exploitability x confidence
 **Path score** = all step likelihoods multiplied x criticality of the target (10)
@@ -66,16 +70,15 @@ In Kali:
 sudo apt install -y docker.io docker-compose nmap python3-venv postgresql
 python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 bash setup_db.sh
-sudo docker-compose up -d
-sudo bash join.sh
-for h in app db; do sudo docker exec -d $h nc -lk -p 8080 -e echo "test service"; done
-sudo ./venv/bin/streamlit run app.py
+bash start.sh
 ```
 
 Open http://localhost:8501 and press **Scan now**. The dashboard runs with root access because it
 controls Docker, so it only listens on localhost.
 
-Run the tests with `./venv/bin/python -m pytest`.
+`start.sh` starts the lab, checks every connection and opens the dashboard.
+
+Tests: `./venv/bin/python -m pytest`. Backup: `./venv/bin/python backup.py`.
 
 ## Limits
 

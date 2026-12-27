@@ -6,6 +6,7 @@ import streamlit as st
 
 from db import connect, latest_scan, table
 from graph import find_paths
+from health import impact
 from real_fix import ALLOWED
 
 st.set_page_config(page_title="Attack Path Analyzer", layout="wide")
@@ -40,6 +41,7 @@ with connect() as con:
     log = table(con, """SELECT id, decided_at, scan_id, finding, result
                         FROM fixes ORDER BY id DESC""")
     left_after = {f: len(find_paths(con, scan, ignore=f)) for f in findings["id"]}
+    impacts = {f: impact(con, scan, f) for f in findings["id"]}
 
 st.title("Attack Path Analyzer")
 st.caption("Isolated lab. Likelihood = severity/10 x exploitability x confidence. "
@@ -100,7 +102,8 @@ else:
                        sorted(left_after, key=left_after.get))
     row = findings.set_index("id").loc[fid]
     st.markdown(f"**Problem:** {row['title']}  \n**Fix:** {row['fix']}  \n"
-                f"**Open paths:** {len(paths)} → {left_after[fid]} expected")
+                f"**Open paths:** {len(paths)} → {left_after[fid]} expected  \n"
+                f"**Effect on services:** {impacts[fid]}")
     host, port = fid.split(":")
     approve = reject = False
     if (host, int(port)) in ALLOWED:
