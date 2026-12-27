@@ -1,10 +1,10 @@
-import sqlite3
 import subprocess
 import sys
 
 import pandas as pd
 import streamlit as st
 
+from db import connect, latest_scan, table
 from graph import find_paths
 
 st.set_page_config(page_title="Attack Path Analyzer", layout="wide")
@@ -18,11 +18,7 @@ def run(script, *args, answer=None):
 
 
 def rescan():
-    for script in ("scan.py", "import_meta.py"):
-        ok, output = run(script)
-        if not ok:
-            return False, f"{script} failed:\n{output}"
-    return True, "Scan finished."
+    return run("scan.py")
 
 
 def finish(ok, text):
@@ -30,15 +26,19 @@ def finish(ok, text):
     st.rerun()
 
 
-db = sqlite3.connect("lab.db")
-db.execute("""CREATE TABLE IF NOT EXISTS real_fixes
-              (time TEXT, host TEXT, port INTEGER, result TEXT)""")
-paths = find_paths(db)
-findings = pd.read_sql("SELECT * FROM findings WHERE status='open' ORDER BY id", db)
-reach = pd.read_sql("SELECT * FROM reach", db)
-log = pd.read_sql("SELECT * FROM real_fixes ORDER BY rowid DESC", db)
-left_after = {f: len(find_paths(db, ignore=f)) for f in findings["id"]}
-db.close()
+with connect() as con:
+    scan = latest_scan(con)
+    paths = find_paths(con, scan)
+    findings = table(con, """
+        SELECT f.id, f.host, f.title, f.severity, f.exploitability, f.confidence,
+               f.likelihood, f.source, f.fix, count(c.cve) AS cves
+        FROM findings f LEFT JOIN cves c USING (scan_id, host, port)
+        WHERE f.scan_id = %s
+        GROUP BY f.scan_id, f.id ORDER BY f.likelihood DESC, f.id""", (scan,))
+    reach = table(con, "SELECT src, dst FROM reach WHERE scan_id = %s", (scan,))
+    log = table(con, """SELECT id, decided_at, scan_id, finding, result
+                        FROM fixes ORDER BY id DESC""")
+    left_after = {f: len(find_paths(con, scan, ignore=f)) for f in findings["id"]}
 
 st.title("Attack Path Analyzer")
 st.caption("Isolated lab. Likelihood = severity/10 x exploitability x confidence. "
@@ -53,6 +53,10 @@ if st.button("Scan now"):
     with st.spinner("Scanning the lab..."):
         result = rescan()
     finish(*result)
+if scan is None:
+    st.info("No scan yet. Start the lab, then press Scan now.")
+    st.stop()
+st.caption(f"Showing scan {scan} from PostgreSQL.")
 
 approved = log[log["result"] != "rejected"]
 rate = f"{(approved['result'] == 'verified').mean():.0%}" if len(approved) else "n/a"

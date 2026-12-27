@@ -4,6 +4,7 @@ page = st.navigation([
     st.Page("dashboard.py", title="Attack paths", icon=":material/route:", default=True),
     st.Page("pages/Metasploitable.py", title="Target", icon=":material/bug_report:"),
     st.Page("pages/Report.py", title="Report", icon=":material/description:"),
+    st.Page("pages/Data.py", title="Data", icon=":material/database:"),
 ])
 st.html("""<style>
 [data-testid="stApp"] {

@@ -1,9 +1,8 @@
-"""Evaluate the 'before' scan and build a before/after report."""
-import os
-import sqlite3
+"""Measure accuracy and build a before/after report from two saved scans."""
 from datetime import datetime
 from html import escape
 
+from db import connect, latest_scan
 from graph import find_paths
 
 GUIDE = "https://docs.rapid7.com/metasploit/metasploitable-2-exploitability-guide/"
@@ -16,25 +15,36 @@ SERVICES = {21, 22, 23, 25, 53, 80, 111, 139, 445, 512, 513, 514, 1099, 1524,
 WEAK = {21, 80, 139, 445, 512, 513, 514, 1524, 2049, 3306, 3632, 5432, 5900, 6667}
 
 
-def connect(name):
-    if not os.path.exists(name):
-        raise SystemExit(f"{name} not found")
-    return sqlite3.connect(name)
+def default_scans(con):
+    """Before = the scan the latest verified fix was based on. After = newest scan."""
+    before = con.execute("""SELECT scan_id FROM fixes WHERE result = 'verified'
+                            ORDER BY id DESC LIMIT 1""").fetchone()
+    return (before[0] if before else None), latest_scan(con)
 
 
-def read(name):
-    db = connect(name)
-    data = {
-        "assets": {r[0] for r in db.execute("SELECT ip FROM assets")},
-        "services": {r[0] for r in db.execute(
-            "SELECT port FROM services WHERE ip='10.10.10.20'")},
-        "findings": db.execute("""SELECT id, title, severity, exploitability,
-            confidence, likelihood, source FROM findings WHERE status='open'
-            ORDER BY likelihood DESC, id""").fetchall(),
-        "paths": find_paths(db),
+def read(con, scan):
+    paths = find_paths(con, scan)
+    return {
+        "scan": scan,
+        "time": con.execute("SELECT started_at FROM scans WHERE id = %s",
+                            (scan,)).fetchone()[0],
+        "assets": {r[0] for r in con.execute(
+            "SELECT ip FROM assets WHERE scan_id = %s", (scan,))},
+        "services": {r[0] for r in con.execute(
+            "SELECT port FROM services WHERE scan_id = %s AND host = 'meta'", (scan,))},
+        "findings": con.execute("""SELECT id, title, severity, exploitability,
+            confidence, likelihood, source FROM findings WHERE scan_id = %s
+            ORDER BY likelihood DESC, id""", (scan,)).fetchall(),
+        "paths": paths,
+        "risk": round(sum(score for score, _ in paths), 2),
     }
-    db.close()
-    return data
+
+
+def risk_reduction(before, after):
+    """(baseline - residual) / baseline, as defined in our requirements document."""
+    if not before["risk"]:
+        return "n/a"
+    return f"{(before['risk'] - after['risk']) / before['risk']:.0%}"
 
 
 def evaluate(before):
@@ -67,11 +77,12 @@ def table(head, rows):
             + "".join("<tr>" + cells("td", r) + "</tr>" for r in rows) + "</table>")
 
 
-def build():
-    before, after = read("lab-before.db"), read("lab.db")
-    db = connect("lab.db")
-    fixes = db.execute("SELECT * FROM real_fixes ORDER BY rowid").fetchall()
-    db.close()
+def build(con, before_id, after_id):
+    before, after = read(con, before_id), read(con, after_id)
+    fixes = con.execute("""SELECT to_char(decided_at, 'YYYY-MM-DD HH24:MI'), scan_id,
+                           finding, result FROM fixes
+                           WHERE scan_id BETWEEN %s AND %s ORDER BY id""",
+                        (before_id, after_id)).fetchall()
     top = lambda d: d["paths"][0][0] if d["paths"] else 0
     paths = lambda d: [(s, " -> ".join(p)) for s, p in d["paths"]]
     finding_head = ["Finding", "Problem", "Severity", "Exploitability",
@@ -84,12 +95,16 @@ th,td{{border:1px solid #cfd6df;padding:6px 9px;text-align:left;vertical-align:t
 th{{background:#eef2f6}}h2{{margin-top:32px}}</style></head><body>
 <h1>Attack Path Analyzer report</h1>
 <p>Created {datetime.now():%Y-%m-%d %H:%M}</p>
+<p>Before: scan {before["scan"]}, {before["time"]:%Y-%m-%d %H:%M}.
+After: scan {after["scan"]}, {after["time"]:%Y-%m-%d %H:%M}.</p>
 <h2>Before and after</h2>
 {table(["Measure", "Before", "After"], [
     ("Open attack paths", len(before["paths"]), len(after["paths"])),
     ("Highest path score", top(before), top(after)),
+    ("Total path risk (all path scores added)", before["risk"], after["risk"]),
+    ("Risk reduction", "", risk_reduction(before, after)),
     ("Open rated findings", len(before["findings"]), len(after["findings"]))])}
-<h2>Fixes</h2>{table(["Time", "Machine", "Port", "Result"], fixes)}
+<h2>Fixes</h2>{table(["Time", "Scan", "Finding", "Result"], fixes)}
 <h2>Accuracy of the first scan</h2>
 {table(["What", "Precision", "Recall", "Missed", "Not in the key"], evaluate(before))}
 <p>Metasploitable answer key: <a href="{GUIDE}">Rapid7 guide</a>. Its four
@@ -108,11 +123,21 @@ flagged, not that it was flagged for the same reason.</p>
 </body></html>"""
 
 
-if __name__ == "__main__":
-    print(f"{'':34}{'Precision':>10}{'Recall':>8}")
-    for name, precision, recall, missed, extra in evaluate(read("lab-before.db")):
-        print(f"{name:34}{precision:>10}{recall:>8}")
-        print(f"   missed: {missed}\n   not in the key: {extra}")
-    with open("report.html", "w", encoding="utf-8") as f:
-        f.write(build())
+def main():
+    with connect() as con:
+        before, after = default_scans(con)
+        if before is None:
+            raise SystemExit("No verified fix yet. Scan, approve a fix, then scan again")
+        print(f"Before: scan {before}. After: scan {after}")
+        print(f"{'':34}{'Precision':>10}{'Recall':>8}")
+        for name, precision, recall, missed, extra in evaluate(read(con, before)):
+            print(f"{name:34}{precision:>10}{recall:>8}")
+            print(f"   missed: {missed}\n   not in the key: {extra}")
+        print("Risk reduction:", risk_reduction(read(con, before), read(con, after)))
+        with open("report.html", "w", encoding="utf-8") as f:
+            f.write(build(con, before, after))
     print("Saved report.html")
+
+
+if __name__ == "__main__":
+    main()
