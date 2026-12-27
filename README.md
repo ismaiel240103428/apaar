@@ -18,6 +18,8 @@ again to check the result.
 
 The other 24 services kept working. The other 15 findings are still open. They are listed as residual risks.
 
+New to the project? Read [INSTRUCTIONS.md](INSTRUCTIONS.md) for the setup and a study guide.
+
 ## How it works
 
 1. `scan.py` finds machines and services with Nmap, and matches CVEs with the
