@@ -7,7 +7,7 @@ machine to the next until they reach the database, and finds the one fix that
 breaks the most paths. After a person approves the fix, it applies it and scans
 again to check the result.
 
-![Dashboard after the fix: no open path reaches the database](docs/after-fix.png)
+![Report page: 14 paths before the fix, 0 after, 24 services still working](docs/report.png)
 
 ## Result in our lab
 
@@ -16,7 +16,7 @@ again to check the result.
 | Attack paths to the database | 14 | 0 |
 | Open rated findings | 16 | 15 |
 
-The other 15 findings are still open. They are listed as residual risks.
+The other 24 services kept working. The other 15 findings are still open. They are listed as residual risks.
 
 ## How it works
 
