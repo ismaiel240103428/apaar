@@ -1,0 +1,33 @@
+services:
+  attacker:
+    image: alpine
+    container_name: attacker
+    command: sleep infinity
+    networks:
+      dmz: { ipv4_address: 10.10.10.10 }
+  app:
+    image: alpine
+    container_name: app
+    command: sleep infinity
+    networks:
+      internal: { ipv4_address: 10.10.20.30 }
+      critical: { ipv4_address: 10.10.30.30 }
+  db:
+    image: alpine
+    container_name: db
+    command: sleep infinity
+    networks:
+      critical: { ipv4_address: 10.10.30.40 }
+
+networks:
+  dmz:
+    internal: true
+    driver_opts: { com.docker.network.bridge.name: br-dmz }
+    ipam: { config: [{ subnet: 10.10.10.0/24 }] }
+  internal:
+    internal: true
+    driver_opts: { com.docker.network.bridge.name: br-internal }
+    ipam: { config: [{ subnet: 10.10.20.0/24 }] }
+  critical:
+    internal: true
+    ipam: { config: [{ subnet: 10.10.30.0/24 }] }

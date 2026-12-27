@@ -1,0 +1,17 @@
+[server]
+address = "localhost"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"
+primaryColor = "#2f7bff"
+backgroundColor = "#0c2350"
+secondaryBackgroundColor = "#17386f"
+textColor = "#f2f7ff"
+linkColor = "#9fd0ff"
+borderColor = "#5c83bd"
+font = "sans-serif"
+baseRadius = "large"
+showWidgetBorder = true
