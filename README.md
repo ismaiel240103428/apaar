@@ -24,8 +24,12 @@ The other 15 findings are still open. They are listed as residual risks.
    `vulners` script.
 2. `graph.py` builds the attack graph and ranks the paths.
 3. `real_fix.py` applies an approved fix and checks the port again.
-4. `report.py` measures accuracy and writes a before/after report.
+4. `report.py` measures accuracy and compares two saved scans.
 5. `app.py` is the Streamlit dashboard for all of this.
+
+`db.py` stores everything in PostgreSQL. Every scan is kept, so nothing is
+overwritten. Results go to `attack_path_db`, and tests use the separate
+`attack_path_test_db`.
 
 **Step likelihood** = severity / 10 x exploitability x confidence
 **Path score** = all step likelihoods multiplied x criticality of the target (10)
@@ -59,18 +63,16 @@ sudo ifconfig eth1 10.10.20.20 netmask 255.255.255.0 up
 In Kali:
 
 ```bash
-sudo apt install -y docker.io docker-compose nmap python3-venv
+sudo apt install -y docker.io docker-compose nmap python3-venv postgresql
 python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
+bash setup_db.sh
 sudo docker-compose up -d
 sudo bash join.sh
 for h in app db; do sudo docker exec -d $h nc -lk -p 8080 -e echo "test service"; done
-sudo ./venv/bin/python scan.py
-./venv/bin/python import_meta.py
-cp lab.db lab-before.db
 sudo ./venv/bin/streamlit run app.py
 ```
 
-Open http://localhost:8501. The dashboard runs with root access because it
+Open http://localhost:8501 and press **Scan now**. The dashboard runs with root access because it
 controls Docker, so it only listens on localhost.
 
 Run the tests with `./venv/bin/python -m pytest`.
@@ -81,9 +83,12 @@ Run the tests with `./venv/bin/python -m pytest`.
 - Paths are possible routes. No attack is carried out.
 - `app` and `db` run harmless test services. The real CVEs are on Metasploitable.
 - The only automatic fix is stopping a service in a container.
-- Results are stored in SQLite. PostgreSQL is planned.
+- Risk reduction counts paths to the database. Weaknesses on single machines can
+  still be open.
 
 ## Safety
+
+The database password is random and stays in `.env`, which is not in Git.
 
 Use this only on machines you own or are allowed to test. Never connect
 Metasploitable to the internet or to a real network.

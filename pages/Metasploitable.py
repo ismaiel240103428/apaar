@@ -1,23 +1,31 @@
-import sqlite3
-
-import pandas as pd
 import streamlit as st
+
+from db import connect, latest_scan, table
 
 st.set_page_config(page_title="Metasploitable", layout="wide")
 st.title("Target: Metasploitable")
 st.caption("CVEs are matched by software version, so some may not apply. "
            "Scores marked 'Our rule' are our own rating, not CVSS.")
 
-db = sqlite3.connect("lab.db")
-try:
-    services = pd.read_sql("""SELECT * FROM meta_services
-                              ORDER BY score DESC, cves DESC""", db)
-    cves = pd.read_sql("SELECT * FROM meta_cves ORDER BY cvss DESC", db)
-except pd.errors.DatabaseError:
-    st.info("No scan yet. Run import_meta.py first.")
+with connect() as con:
+    scan = latest_scan(con)
+    services = table(con, """
+        SELECT s.port, s.name AS service, s.version, f.severity AS score,
+               count(c.cve) AS cves, coalesce(f.title, 'Needs manual check') AS reason,
+               coalesce(f.source, 'Not rated') AS source
+        FROM services s
+        LEFT JOIN findings f USING (scan_id, host, port)
+        LEFT JOIN cves c USING (scan_id, host, port)
+        WHERE s.scan_id = %s AND s.host = 'meta'
+        GROUP BY s.scan_id, s.host, s.port, f.scan_id, f.id
+        ORDER BY f.severity DESC NULLS LAST, count(c.cve) DESC, s.port""", (scan,))
+    cves = table(con, """SELECT port, cve, cvss FROM cves
+                         WHERE scan_id = %s AND host = 'meta'
+                         ORDER BY cvss DESC, cve""", (scan,))
+if scan is None:
+    st.info("No scan yet. Use Scan now on the Attack paths page.")
     st.stop()
-finally:
-    db.close()
+services["score"] = services["score"].astype(float)
 
 with st.container(horizontal=True):
     st.metric("Open services", len(services), border=True)
